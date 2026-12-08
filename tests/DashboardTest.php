@@ -426,7 +426,8 @@ final class DashboardTest extends TestCase
                 'path' => 'C:\new',
                 'items' => json_encode([['sku' => 'A-1']]),
             ], JSON_UNESCAPED_UNICODE),
-            '<i>заметка</i>'
+			'<i>заметка</i>',
+			-10
         ));
         $this->queue->push(Job::create('crm', 'текст с \n как есть'));
 
@@ -441,6 +442,11 @@ final class DashboardTest extends TestCase
         $this->assertStringContainsString('&quot;C:\\\\new&quot;', $body);
         $this->assertStringContainsString('&quot;sku&quot;: &quot;A-1&quot;', $body);
         $this->assertStringContainsString('текст с \n как есть', $body);
+
+		// Проверяем заголовок и отображение отрицательного и нулевого приоритетов.
+		$this->assertStringContainsString('<th>Приоритет</th>', $body);
+		$this->assertStringContainsString('<td>-10</td>', $body);
+		$this->assertStringContainsString('<td>0</td>', $body);
     }
 
     /**

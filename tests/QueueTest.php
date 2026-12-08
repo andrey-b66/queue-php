@@ -253,6 +253,7 @@ final class QueueTest extends TestCase
         $this->queue->push($job);
 
         $job->info = 'проверено';
+		$job->priority = PHP_INT_MIN;
         $job->createdAt = '2026-09-15 12:00:00';
         $this->queue->update($job->markCompleted('готово'));
 
@@ -260,6 +261,7 @@ final class QueueTest extends TestCase
         $this->assertSame(Job::STATUS_COMPLETED, $saved->status);
         $this->assertSame('готово', $saved->result);
         $this->assertSame('проверено', $saved->info);
+		$this->assertSame(PHP_INT_MIN, $saved->priority);
         $this->assertNotNull($saved->closedAt);
         $this->assertSame('2026-09-01 12:00:00', $saved->createdAt);
 

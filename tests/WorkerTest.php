@@ -97,7 +97,7 @@ final class WorkerTest extends TestCase
         $this->assertSame([null, 'раньше', null], array_column($jobs, 'result'));
     }
 
-    /** run() разбирает очередь до конца: больше одной порции и задачи, пришедшие во время работы */
+    /** run() разбирает всю очередь, включая задачи, пришедшие во время работы */
     public function testRunProcessesWholeQueueIncludingJobsAddedDuringRun(): void
     {
         for ($i = 0; $i < 150; $i++) {
@@ -117,6 +117,32 @@ final class WorkerTest extends TestCase
         $this->assertSame(151, $this->queue->count(['status' => Job::STATUS_COMPLETED]));
         $this->assertSame(0, $this->queue->count(['status' => Job::STATUS_NEW]));
     }
+
+	/** Проверяет порядок при равном приоритете и выбор срочной задачи, добавленной в ходе работы. */
+	public function testRunRechecksPriorityAfterEachJob(): void
+	{
+		// Ставим задачи с отрицательным, положительным и нулевым приоритетами.
+		$this->queue->push(Job::create('crm', '{}', null, -10));
+		$this->queue->push(Job::create('crm', '{}', null, 10));
+		$this->queue->push(Job::create('crm', '{}', null, 10));
+		$this->queue->push(Job::create('crm', '{}'));
+		$calls = [];
+
+		// При обработке первой срочной добавляем задачу с максимальным приоритетом.
+		$this->worker->register('crm', function (Job $job) use (&$calls): ?string {
+			$calls[] = $job->id;
+
+			if ($job->id === 2) {
+				$this->queue->push(Job::create('crm', '{}', null, PHP_INT_MAX));
+			}
+
+			return null;
+		});
+
+		// Проверяем, что новая срочная задача выполняется сразу после текущей.
+		$this->worker->run();
+		$this->assertSame([2, 5, 3, 4, 1], $calls);
+	}
 
     /**
      * Пока файл блокировки держит другой воркер, run() сразу выходит и задач не трогает;

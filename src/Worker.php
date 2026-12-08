@@ -41,44 +41,44 @@ final class Worker
         $this->handlers[$source] = $handler;
     }
 
-    /**
-     * Выполнить новые задачи в порядке поступления, включая пришедшие во время работы,
-     * и завершиться. Задача, для source которой нет обработчика, уходит в failed.
-     * Если уже работает другой воркер, сразу выходит.
-     *
-     * @throws \RuntimeException если не удалось открыть файл блокировки
-     * @throws \PDOException если база недоступна
-     */
-    public function run(): void
-    {
-        $lock = @fopen($this->lockFile, 'c');
+	/**
+	 * Выполнить новые задачи по убыванию приоритета, включая пришедшие во время работы.
+	 * При равном приоритете раньше выполняется задача, поступившая первой.
+	 * Задача, для source которой нет обработчика, уходит в failed.
+	 * Если уже работает другой воркер, сразу выходит.
+	 *
+	 * @throws \RuntimeException если не удалось открыть файл блокировки
+	 * @throws \PDOException если база недоступна
+	 */
+	public function run(): void
+	{
+		// Открываем файл, через который воркеры согласуют запуск.
+		$lock = @fopen($this->lockFile, 'c');
 
-        if ($lock === false) {
-            throw new \RuntimeException(
-                "Не удалось открыть файл блокировки воркера {$this->lockFile}: " . (error_get_last()['message'] ?? '')
-            );
-        }
+		if ($lock === false) {
+			throw new \RuntimeException(
+				"Не удалось открыть файл блокировки воркера {$this->lockFile}: " . (error_get_last()['message'] ?? '')
+			);
+		}
 
-        // Блокировку снимает система, когда процесс завершается, даже аварийно
-        if (!flock($lock, LOCK_EX | LOCK_NB)) {
-            fclose($lock);
+		// Завершаем запуск, если блокировку уже держит другой воркер.
+		if (!flock($lock, LOCK_EX | LOCK_NB)) {
+			fclose($lock);
 
-            return;
-        }
+			return;
+		}
 
-        try {
-            do {
-                $jobs = $this->queue->find(['status' => Job::STATUS_NEW], 1, 100);
-
-                foreach ($jobs as $job) {
-                    $this->process($job);
-                }
-            } while ($jobs !== []);
-        } finally {
-            flock($lock, LOCK_UN);
-            fclose($lock);
-        }
-    }
+		try {
+			// Перед каждым запуском обработчика выбираем задачу с наибольшим приоритетом.
+			while (($job = $this->queue->findNextNew()) !== null) {
+				$this->process($job);
+			}
+		} finally {
+			// Освобождаем блокировку при завершении работы или ошибке.
+			flock($lock, LOCK_UN);
+			fclose($lock);
+		}
+	}
 
     private function process(Job $job): void
     {

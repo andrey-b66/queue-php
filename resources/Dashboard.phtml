@@ -260,6 +260,7 @@
                         <th><?= $sortLink('closed_at') ?></th>
                         <th>source</th>
                         <th>status</th>
+						<th>Приоритет</th>
                         <th>info</th>
                         <th>result</th>
                         <th>error</th>
@@ -269,7 +270,7 @@
                 <tbody>
                     <?php if ($jobs === []): ?>
                         <tr>
-                            <td colspan="11" class="empty">Задач нет</td>
+							<td colspan="12" class="empty">Задач нет</td>
                         </tr>
                     <?php else: ?>
                         <?php foreach ($jobs as $job): ?>
@@ -308,6 +309,8 @@
                                         <?= $this->escape($job->status) ?>
                                     </span>
                                 </td>
+
+								<td><?= $job->priority ?></td>
 
                                 <?php foreach (['info' => $job->info, 'result' => $job->result, 'error' => $job->error] as $field => $text): ?>
                                     <td>

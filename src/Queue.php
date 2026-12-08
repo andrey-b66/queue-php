@@ -40,18 +40,20 @@ class Queue
         $this->pdo->exec('PRAGMA journal_mode = WAL');
         $this->pdo->exec('PRAGMA synchronous = NORMAL');
 
-        $this->pdo->exec("CREATE TABLE IF NOT EXISTS jobs (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            source TEXT,
-            payload TEXT,
-            status TEXT,
-            created_at TEXT,
-            updated_at TEXT,
-            closed_at TEXT,
-            info TEXT,
-            result TEXT,
-            error TEXT
-        )");
+		// Создаём таблицу для новой базы с колонкой приоритета.
+		$this->pdo->exec('CREATE TABLE IF NOT EXISTS jobs (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			source TEXT,
+			payload TEXT,
+			status TEXT,
+			priority INTEGER DEFAULT 0,
+			created_at TEXT,
+			updated_at TEXT,
+			closed_at TEXT,
+			info TEXT,
+			result TEXT,
+			error TEXT
+		)');
     }
 
     /**
@@ -59,8 +61,11 @@ class Queue
      */
     public function push(Job $job): Job
     {
-        $sql = 'INSERT INTO jobs (source, payload, status, created_at, updated_at, closed_at, info, result, error)
-                VALUES (:source, :payload, :status, :created_at, :updated_at, :closed_at, :info, :result, :error)';
+		$sql = 'INSERT INTO jobs (
+			source, payload, status, priority, created_at, updated_at, closed_at, info, result, error
+		) VALUES (
+			:source, :payload, :status, :priority, :created_at, :updated_at, :closed_at, :info, :result, :error
+		)';
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($this->fields($job) + [':created_at' => $job->createdAt]);
@@ -81,6 +86,24 @@ class Queue
 
         return $row ? Job::fromDatabase($row) : null;
     }
+
+	/** Возвращает новую задачу с наибольшим приоритетом, при равенстве выбирает поступившую раньше. */
+	public function findNextNew(): ?Job
+	{
+		// Выбираем первую задачу по приоритету и порядку поступления.
+		$stmt = $this->pdo->prepare(
+			'SELECT * FROM jobs WHERE status = :status ORDER BY priority DESC, id ASC LIMIT 1'
+		);
+		$stmt->execute([':status' => Job::STATUS_NEW]);
+		$row = $stmt->fetch();
+
+		// Пустая выборка означает, что новых задач больше нет.
+		if ($row === false) {
+			return null;
+		}
+
+		return Job::fromDatabase($row);
+	}
 
     /**
      * Задачи, которые подходят под все условия фильтра, постранично.
@@ -194,8 +217,8 @@ class Queue
     public function update(Job $job): void
     {
         $sql = 'UPDATE jobs
-                SET source = :source, payload = :payload, status = :status, updated_at = :updated_at,
-                    closed_at = :closed_at, info = :info, result = :result, error = :error
+                SET source = :source, payload = :payload, status = :status, priority = :priority,
+                    updated_at = :updated_at, closed_at = :closed_at, info = :info, result = :result, error = :error
                 WHERE id = :id';
 
         $stmt = $this->pdo->prepare($sql);
@@ -320,20 +343,22 @@ class Queue
      * Поля задачи как параметры запроса — все, кроме id и created_at: их push() и update()
      * добавляют сами.
      *
-     * @return array<string, string|null>
+     * @return array<string, int|string|null>
      */
     private function fields(Job $job): array
     {
-        return [
-            ':source' => $job->source,
-            ':payload' => $job->payload,
-            ':status' => $job->status,
-            ':updated_at' => $job->updatedAt,
-            ':closed_at' => $job->closedAt,
-            ':info' => $job->info,
-            ':result' => $job->result,
-            ':error' => $job->error,
-        ];
+		// Собираем значения для вставки или обновления задачи.
+		return [
+			':source' => $job->source,
+			':payload' => $job->payload,
+			':status' => $job->status,
+			':priority' => $job->priority,
+			':updated_at' => $job->updatedAt,
+			':closed_at' => $job->closedAt,
+			':info' => $job->info,
+			':result' => $job->result,
+			':error' => $job->error,
+		];
     }
 
     /**

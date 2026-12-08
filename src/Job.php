@@ -33,6 +33,8 @@ class Job
     public string $source;
     public string $payload;
     public string $status;
+	/** Чем больше число, тем раньше воркер возьмёт задачу. */
+	public int $priority = 0;
     public string $createdAt;
     public string $updatedAt;
     public ?string $closedAt = null;
@@ -46,24 +48,26 @@ class Job
     {
     }
 
-    /**
-     * Новая задача. result и error у неё появятся только после прогона — их ставят
-     * markCompleted() и markFailed().
-     */
-    public static function create(string $source, string $payload, ?string $info = null): self
-    {
-        $job = new self();
-        $now = gmdate(self::DATE_FORMAT);
+	/**
+	 * Новая задача. result и error у неё появятся только после прогона — их ставят
+	 * markCompleted() и markFailed().
+	 */
+	public static function create(string $source, string $payload, ?string $info = null, int $priority = 0): self
+	{
+		// Заполняем поля новой задачи и время её создания.
+		$job = new self();
+		$now = gmdate(self::DATE_FORMAT);
 
-        $job->source = $source;
-        $job->payload = $payload;
-        $job->status = self::STATUS_NEW;
-        $job->createdAt = $now;
-        $job->updatedAt = $now;
-        $job->info = $info;
+		$job->source = $source;
+		$job->payload = $payload;
+		$job->status = self::STATUS_NEW;
+		$job->priority = $priority;
+		$job->createdAt = $now;
+		$job->updatedAt = $now;
+		$job->info = $info;
 
-        return $job;
-    }
+		return $job;
+	}
 
     /**
      * Вернуть задачу в очередь: result и error прошлого прогона обнуляются, info остаётся.
@@ -109,6 +113,7 @@ class Job
         $job->source = (string) $row['source'];
         $job->payload = (string) $row['payload'];
         $job->status = (string) $row['status'];
+		$job->priority = (int) $row['priority'];
         $job->createdAt = (string) $row['created_at'];
         $job->updatedAt = (string) $row['updated_at'];
         $job->closedAt = $row['closed_at'];

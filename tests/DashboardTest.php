@@ -444,7 +444,7 @@ final class DashboardTest extends TestCase
         $this->assertStringContainsString('текст с \n как есть', $body);
 
 		// Проверяем заголовок и отображение отрицательного и нулевого приоритетов.
-		$this->assertStringContainsString('<th>Приоритет</th>', $body);
+		$this->assertStringContainsString('<th>priority</th>', $body);
 		$this->assertStringContainsString('<td>-10</td>', $body);
 		$this->assertStringContainsString('<td>0</td>', $body);
     }
